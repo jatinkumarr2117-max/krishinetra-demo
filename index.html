@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KrishiNetra: crop doctor prototype</title>
+<meta name="claude:search" content="Working prototype of KrishiNetra, a crop doctor for smallholder farmers. Upload a leaf photo to measure discoloured leaf area, pick a crop and symptom to get organic-first advice with voice in English, Tamil or Hindi, and see a sample outbreak map and weather disease-risk meter around Coimbatore. Similar to a plant disease app or farm early-warning dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EEF3E6;--surface:#FFFFFF;--ink:#16281D;--muted:#5A6B5F;--line:#CBD9C3;--leaf:#2B7A4B;--leaf-ink:#FFFFFF;--soft:#DCEBD0;--rust:#C4502E;--warn:#FBE6DC;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0F1A13;--surface:#17251C;--ink:#E7F0E2;--muted:#9DB2A3;--line:#2B4033;--leaf:#5CC083;--leaf-ink:#0F1A13;--soft:#1F3426;--rust:#F08A66;--warn:#3A211A}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0F1A13;--surface:#17251C;--ink:#E7F0E2;--muted:#9DB2A3;--line:#2B4033;--leaf:#5CC083;--leaf-ink:#0F1A13;--soft:#1F3426;--rust:#F08A66;--warn:#3A211A}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,"Noto Sans Tamil","Noto Sans Devanagari",sans-serif;line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 18px 48px}
+h1{font-size:clamp(2rem,6vw,3.4rem);font-weight:800;letter-spacing:-.03em;line-height:1;margin:8px 0 10px}
+h2{font-size:1.25rem;font-weight:800;margin:0 0 4px}
+.lede{max-width:60ch;color:var(--muted);margin:0 0 22px}
+.note{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:.9rem;margin-bottom:22px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+.sub{color:var(--muted);font-size:.92rem;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+canvas{width:100%;height:auto;border-radius:10px;background:var(--soft);display:block}
+button,select{font:inherit;color:inherit}
+.btn{background:var(--leaf);color:var(--leaf-ink);border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);border:1.5px solid var(--leaf)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:7px 14px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--leaf);color:var(--leaf-ink);border-color:var(--leaf)}
+:focus-visible{outline:3px solid var(--rust);outline-offset:2px}
+label.f{display:block;font-weight:600;margin:14px 0 4px}
+select{background:var(--surface);border:1.5px solid var(--line);border-radius:8px;padding:8px 10px}
+.meter{height:12px;background:var(--soft);border-radius:8px;overflow:hidden;margin:6px 0}
+.meter>i{display:block;height:100%;background:var(--rust);width:0;transition:width .4s}
+.big{font-size:2.4rem;font-weight:800;letter-spacing:-.02em;line-height:1}
+.result{border-left:5px solid var(--leaf);padding:4px 0 4px 14px;margin-top:14px}
+.result h3{margin:0 0 6px;font-size:1.3rem}
+.tag{display:inline-block;font-size:.8rem;font-weight:600;padding:2px 9px;border-radius:6px;background:var(--soft);margin-right:6px}
+.alert{background:var(--warn);border-left:5px solid var(--rust);border-radius:8px;padding:10px 14px;margin-top:12px}
+svg text{font-family:inherit}
+input[type=range]{width:100%;accent-color:var(--leaf)}
+.hidden{display:none}
+.foot{color:var(--muted);font-size:.85rem;margin-top:24px}
+@media(prefers-reduced-motion:reduce){.meter>i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>KrishiNetra</h1>
+<p class="lede">Check a sick leaf, get advice in your language, and see whether neighbouring farms are reporting the same disease.</p>
+<div class="note"><b>Prototype for HackSprint 3.0.</b> The leaf scan below is real image analysis. Disease advice comes from a small sample knowledge base, and the outbreak map uses sample reports. The full build swaps in a trained on-device model and TNAU-verified advice.</div>
+
+<div class="grid">
+<section aria-labelledby="s1">
+<h2 id="s1">1. Scan a leaf</h2>
+<p class="sub">Take or upload a photo of one leaf on a plain background. The scan measures how much of the leaf is yellow or brown.</p>
+<canvas id="cv" width="320" height="240" aria-label="Leaf photo with damaged areas highlighted"></canvas>
+<div class="row">
+<label class="btn" for="file" style="cursor:pointer">Take or upload photo</label>
+<input id="file" type="file" accept="image/*" capture="environment" class="hidden">
+<button class="btn alt" id="sample">Try a sample leaf</button>
+</div>
+<div id="dmgBox" class="hidden">
+<div class="big" id="dmg">0%</div>
+<div class="meter"><i id="dmgBar"></i></div>
+<div id="dmgTxt" class="sub"></div>
+</div>
+</section>
+
+<section aria-labelledby="s2">
+<h2 id="s2">2. Describe what you see</h2>
+<p class="sub">Pick the crop and the main symptom.</p>
+<div class="row" id="crops" role="group" aria-label="Crop"></div>
+<div class="row" id="syms" role="group" aria-label="Symptom"></div>
+<label class="f" for="lang">Advice language</label>
+<select id="lang"><option value="en-IN">English</option><option value="ta-IN">Tamil (தமிழ்)</option><option value="hi-IN">Hindi (हिन्दी)</option></select>
+<div class="row"><button class="btn" id="go" disabled>Get advice</button></div>
+<div id="res" class="hidden"></div>
+</section>
+</div>
+
+<section aria-labelledby="s3">
+<h2 id="s3">3. Outbreak map</h2>
+<p class="sub">Sample reports around Coimbatore (schematic, not to scale). Three or more reports of one disease in a village raise an alert for nearby farms.</p>
+<div class="row">
+<label for="filt" class="f" style="margin:0;align-self:center">Show</label>
+<select id="filt"></select>
+<label for="vil" class="f" style="margin:0;align-self:center">My village</label>
+<select id="vil"></select>
+<button class="btn alt" id="share" disabled>Share my report</button>
+</div>
+<svg id="map" viewBox="0 0 400 300" width="100%" role="img" aria-label="Outbreak map of villages near Coimbatore" style="background:var(--soft);border-radius:10px;max-height:420px"></svg>
+<div id="mapMsg"></div>
+</section>
+
+<section aria-labelledby="s4">
+<h2 id="s4">4. Weather risk for fungal disease</h2>
+<p class="sub">Warm, humid and wet weather helps leaf diseases spread. Move the sliders to today’s local weather.</p>
+<div class="grid">
+<div>
+<label class="f" for="hum">Humidity: <span id="humV">80</span>%</label><input id="hum" type="range" min="30" max="100" value="80">
+<label class="f" for="tmp">Temperature: <span id="tmpV">27</span> °C</label><input id="tmp" type="range" min="10" max="42" value="27">
+<label class="f" for="rain">Rain in last 3 days: <span id="rainV">12</span> mm</label><input id="rain" type="range" min="0" max="80" value="12">
+</div>
+<div><div class="big" id="riskT">Moderate</div><div class="meter"><i id="riskBar"></i></div><p id="riskTxt" class="sub"></p></div>
+</div>
+</section>
+<p class="foot">Built by Team Azra Iqbal Mir for HackSprint 3.0, Agrotech track. Advice shown is demo content and must be verified by TNAU or a Krishi Vigyan Kendra before real use.</p>
+</div>
+
+<script>
+var KB={
+Paddy:{
+"Brown spots":["Brown spot","Use clean certified seed and balanced fertiliser. Spray Pseudomonas fluorescens as an organic option, following the TNAU label."],
+"Water-soaked patches":["Bacterial leaf blight","Drain excess water, avoid heavy nitrogen, and use clean seed. Ask your KVK about copper-based options."],
+"Yellowing":["Tungro virus or nitrogen deficiency","Check for green leafhoppers. Remove infected hills and avoid late planting. Do not add nitrogen until a KVK confirms the cause."],
+"White powdery coating":["Sheath blight","Keep plant spacing wide, remove weeds, and apply Trichoderma or Pseudomonas as an organic option."]},
+Tomato:{
+"Brown spots":["Early blight","Remove lower infected leaves, rotate crops, and mulch the soil. Neem-based sprays are an organic first step."],
+"Water-soaked patches":["Late blight","Act fast: remove affected plants, improve airflow, and avoid evening watering. Contact a KVK today because this spreads quickly."],
+"Yellowing":["Fusarium wilt","Remove wilting plants, solarise the soil, and use resistant varieties next season. Add Trichoderma to the soil as an organic option."],
+"White powdery coating":["Powdery mildew","Prune for airflow and spray diluted milk or sulphur-based organic options, following the label."]},
+Banana:{
+"Brown spots":["Sigatoka leaf spot","Cut and burn badly spotted leaves, improve drainage, and keep plants well spaced. Ask a KVK about organic sprays."],
+"Water-soaked patches":["Bacterial rot","Remove affected plants, disinfect tools, and avoid injuring the pseudostem. Report to your KVK."],
+"Yellowing":["Panama wilt (Fusarium)","Isolate and remove infected plants, and plant only disease-free suckers. Do not move soil from affected plots."],
+"White powdery coating":["Mealybug infestation","Wipe or prune affected parts and encourage natural predators. Neem oil is an organic first option."]}};
+var T={"en-IN":["Diagnosis: ","Use the organic option first. Ask your Krishi Vigyan Kendra before any chemical spray."],
+"ta-IN":["நோய்: ","முதலில் இயற்கை முறை சிகிச்சையைப் பயன்படுத்துங்கள். ரசாயனம் தெளிக்கும் முன் வேளாண் அறிவியல் நிலையத்தை அணுகுங்கள்."],
+"hi-IN":["रोग: ","पहले जैविक उपचार अपनाएं। रसायन छिड़कने से पहले कृषि विज्ञान केंद्र से सलाह लें।"]};
+var V={Mettupalayam:[150,45],Karamadai:[95,90],Annur:[290,85],Sulur:[310,165],Thondamuthur:[95,170],Madukkarai:[205,215],Kinathukadavu:[275,245],Pollachi:[215,280],Anaimalai:[130,270]};
+var reports=[];[["Mettupalayam","Sigatoka leaf spot",3],["Karamadai","Sigatoka leaf spot",1],["Pollachi","Late blight",2],["Madukkarai","Late blight",1],["Annur","Brown spot",2],["Sulur","Brown spot",1],["Thondamuthur","Early blight",1]].forEach(function(r){for(var i=0;i<r[2];i++)reports.push({v:r[0],d:r[1]})});
+var st={crop:null,sym:null,dmg:null,disease:null};
+function $(i){return document.getElementById(i)}
+function chips(el,list,key){list.forEach(function(n){var b=document.createElement("button");b.className="chip";b.textContent=n;b.setAttribute("aria-pressed","false");b.onclick=function(){st[key]=n;[].forEach.call(el.children,function(c){c.setAttribute("aria-pressed",c===b)});$("go").disabled=!(st.crop&&st.sym)};el.appendChild(b)})}
+chips($("crops"),Object.keys(KB),"crop");chips($("syms"),["Brown spots","Water-soaked patches","Yellowing","White powdery coating"],"sym");
+
+/* Leaf scan: real pixel analysis */
+var cv=$("cv"),cx=cv.getContext("2d",{willReadFrequently:true});
+function scan(){
+ var im=cx.getImageData(0,0,cv.width,cv.height),d=im.data,ok=0,bad=0;
+ for(var i=0;i<d.length;i+=4){var r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+  if(mx<45||(mx-mn)/mx<.2)continue;
+  var h,df=mx-mn;if(mx===r)h=60*(((g-b)/df)%6);else if(mx===g)h=60*((b-r)/df+2);else h=60*((r-g)/df+4);if(h<0)h+=360;
+  if(h>=70&&h<=170)ok++;
+  else if(h>=8&&h<70&&(mx-mn)/mx>=.28){bad++;d[i]=Math.round(d[i]*.3+255*.7);d[i+1]=Math.round(d[i+1]*.3+70*.7);d[i+2]=Math.round(d[i+2]*.3+20*.7)}}
+ cx.putImageData(im,0,0);
+ var tot=ok+bad;$("dmgBox").classList.remove("hidden");
+ if(tot<400){st.dmg=null;$("dmg").textContent="--";$("dmgBar").style.width="0";$("dmgTxt").textContent="Not enough leaf found. Use a closer photo of one leaf on a plain background.";return}
+ var p=Math.round(bad/tot*100);st.dmg=p;$("dmg").textContent=p+"%";$("dmgBar").style.width=Math.min(100,p*2)+"%";
+ $("dmgTxt").textContent=(p<10?"Light damage.":p<30?"Moderate damage.":"Heavy damage.")+" Orange areas on the photo show what counted as damaged."}
+$("file").onchange=function(e){var f=e.target.files[0];if(!f)return;var img=new Image();img.onload=function(){var s=Math.min(1,320/img.width);cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cx.drawImage(img,0,0,cv.width,cv.height);scan();URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)};
+$("sample").onclick=function(){cv.width=320;cv.height=240;cx.fillStyle="#ECEFE6";cx.fillRect(0,0,320,240);
+ cx.save();cx.translate(160,120);cx.rotate(-.35);var g=cx.createLinearGradient(-130,0,130,0);g.addColorStop(0,"#2F8F3F");g.addColorStop(1,"#47A649");
+ cx.fillStyle=g;cx.beginPath();cx.ellipse(0,0,130,62,0,0,7);cx.fill();cx.strokeStyle="#7BC47F";cx.lineWidth=3;cx.beginPath();cx.moveTo(-125,0);cx.lineTo(125,0);cx.stroke();
+ var s=7;function rnd(){s=(s*9301+49297)%233280;return s/233280}
+ for(var i=0;i<14;i++){var x=-100+rnd()*200,y=-40+rnd()*80,r=5+rnd()*8;cx.fillStyle="#D8B53A";cx.beginPath();cx.arc(x,y,r+4,0,7);cx.fill();cx.fillStyle="#8A5A2B";cx.beginPath();cx.arc(x,y,r,0,7);cx.fill()}
+ cx.restore();scan()};
+
+/* Advice */
+function speak(txt,lang){if(!window.speechSynthesis)return;speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(txt);u.lang=lang;var v=speechSynthesis.getVoices().filter(function(x){return x.lang&&x.lang.replace("_","-").indexOf(lang.slice(0,2))===0})[0];if(v)u.voice=v;speechSynthesis.speak(u)}
+$("go").onclick=function(){
+ var k=KB[st.crop][st.sym],lang=$("lang").value,t=T[lang];st.disease=k[0];
+ var esc=st.dmg!==null&&st.dmg>=30,html='<div class="result"><h3>'+k[0]+'</h3><p><span class="tag">'+st.crop+'</span><span class="tag">'+st.sym+'</span>'+(st.dmg!==null?'<span class="tag">Leaf damage '+st.dmg+'%</span>':'')+'</p>'
+ +'<p><b>Organic and low-cost first:</b> '+k[1]+'</p><p><b>Chemical only as a last resort:</b> get the approved product, dose and waiting period from a KVK or TNAU.</p>'
+ +'<div class="row"><button class="btn" id="say">Listen to advice</button></div><p class="sub" id="voiceNote"></p></div>';
+ if(esc)html+='<div class="alert"><b>Expert review recommended.</b> Damage is heavy, so this case would go to a nearby agronomist with your photo attached.</div>';
+ $("res").innerHTML=html;$("res").classList.remove("hidden");
+ $("say").onclick=function(){speak(t[0]+k[0]+". "+t[1],lang);if(!window.speechSynthesis)$("voiceNote").textContent="This browser cannot play voice."};
+ $("share").disabled=false;$("filt").value=k[0];draw()};
+
+/* Map */
+var fl=$("filt"),vl=$("vil");
+["All diseases"].concat(Array.from(new Set(Object.keys(KB).flatMap(function(c){return Object.keys(KB[c]).map(function(s){return KB[c][s][0]})})))).forEach(function(n){var o=document.createElement("option");o.textContent=n;o.value=n==="All diseases"?"":n;fl.appendChild(o)});
+Object.keys(V).forEach(function(n){var o=document.createElement("option");o.textContent=n;vl.appendChild(o)});vl.value="Sulur";
+function draw(){var f=fl.value,m=$("map"),h='<circle cx="205" cy="150" r="5" fill="var(--ink)"/><text x="213" y="148" font-size="11" fill="var(--muted)">Coimbatore</text>',cnt={},alerts=[];
+ reports.forEach(function(r){if(f&&r.d!==f)return;var k=r.v+"|"+r.d;cnt[k]=(cnt[k]||0)+1});
+ var per={};Object.keys(cnt).forEach(function(k){var v=k.split("|")[0];per[v]=(per[v]||0)+cnt[k];if(cnt[k]>=3)alerts.push(k.split("|"))});
+ Object.keys(V).forEach(function(n){var p=V[n],c=per[n]||0;
+  if(c)h+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(12+c*7)+'" fill="var(--rust)" opacity=".35"/>';
+  h+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="'+(c?"var(--rust)":"var(--leaf)")+'"/><text x="'+(p[0]+8)+'" y="'+(p[1]+4)+'" font-size="11" fill="var(--ink)">'+n+(c?" ("+c+")":"")+'</text>'});
+ m.innerHTML=h;var msg="";
+ alerts.forEach(function(a){var p=V[a[0]],near=Object.keys(V).filter(function(n){var q=V[n];return n!==a[0]&&Math.hypot(p[0]-q[0],p[1]-q[1])<130});
+  msg+='<div class="alert"><b>Outbreak alert: '+a[1]+' in '+a[0]+'.</b> Early warning sent to farmers in '+(near.join(", ")||"nearby villages")+'.</div>'});
+ $("mapMsg").innerHTML=msg||'<p class="sub">No village has reached the alert level for this view.</p>'}
+fl.onchange=draw;
+$("share").onclick=function(){reports.push({v:vl.value,d:st.disease});$("share").disabled=true;fl.value=st.disease;draw()};
+
+/* Weather risk */
+function risk(){var h=+$("hum").value,t=+$("tmp").value,r=+$("rain").value;$("humV").textContent=h;$("tmpV").textContent=t;$("rainV").textContent=r;
+ var s=Math.max(0,(h-60)*1.4)+(t>=20&&t<=32?25:t>=15&&t<=36?10:0)+Math.min(r,30);s=Math.min(100,Math.round(s));
+ var l=s>=70?"High":s>=40?"Moderate":"Low";$("riskT").textContent=l;$("riskBar").style.width=s+"%";
+ $("riskTxt").textContent=l==="High"?"Fungal diseases can spread fast. Inspect leaves daily and avoid evening watering."
+ :l==="Moderate"?"Conditions are building. Check leaves every two days.":"Conditions are not favourable for fungal spread right now."}
+["hum","tmp","rain"].forEach(function(i){$(i).oninput=risk});risk();draw();
+</script>
+</body>
+</html>
